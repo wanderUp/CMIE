@@ -12,6 +12,7 @@ from torch import optim
 import os
 import time
 import warnings
+import copy
 import numpy as np
 import torch.nn.functional as F
 from tqdm import tqdm
@@ -100,7 +101,7 @@ class Exp_Zero_Shot_Forecast(Exp_Basic):
 
                 outputs = self.model(batch_x)
 
-                loss = criterion(outputs, batch_y, conv_embeds=self.model.conv_embeds)
+                loss = criterion(outputs, batch_y, conv_responses=self.model.conv_responses)
 
                 train_loss.append(loss.item())
 
@@ -172,10 +173,15 @@ class Exp_Zero_Shot_Forecast(Exp_Basic):
     def test(self, setting, test=0):
         # zero shot
         if self.args.zero_shot:
-            self.args.data = self.args.target_data
-            self.args.data_path = f"{self.args.data}.csv"
-
-        test_data, test_loader = self._get_data(flag='test')
+            source_data, _ = self._get_data(flag='train')
+            target_args = copy.copy(self.args)
+            target_args.data = self.args.target_data
+            target_args.data_path = f"{target_args.data}.csv"
+            if target_args.data not in ('ETTh1', 'ETTh2', 'ETTm1', 'ETTm2'):
+                raise ValueError('Source-scaler zero-shot evaluation currently supports ETT target datasets only')
+            test_data, test_loader = data_provider(target_args, 'test', source_scaler=source_data.scaler)
+        else:
+            test_data, test_loader = self._get_data(flag='test')
         if test:
             print('loading model')
             self.model.load_state_dict(torch.load(os.path.join('./checkpoints/' + setting, 'checkpoint.pth')),strict=False)

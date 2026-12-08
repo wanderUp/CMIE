@@ -1,3 +1,5 @@
+from itertools import combinations
+
 import torch
 import torch.nn as nn
 from torch import relu
@@ -5,23 +7,30 @@ from utils.tools import fig
 
 
 class CMIE_layer(nn.Module):
-    def __init__(self, device, num_layers, num_heads, embed_dim, seq_len,merge_layers, use_ffc=True):
+    def __init__(self, device, num_layers, num_heads, embed_dim, seq_len, merge_layers, use_fpe=True):
         super().__init__()
         self.device = device
 
         self.dataMerge = nn.ModuleList([DataMerge(device=device, seq_len=seq_len, num_heads=num_heads, num_layers=num_layers)
                           for i in range(merge_layers)])
-        if use_ffc:
-            self.patch_embed_pos = convolutionalEmbedding(embed_dim=embed_dim, seq_len=seq_len, device=self.device)
+        if use_fpe:
+            self.patch_embed_pos = FullWindowPhaseWiseEmbedding(embed_dim=embed_dim, seq_len=seq_len, device=self.device)
         else:
             self.patch_embed_pos = LinearEmbedding(embed_dim=embed_dim, seq_len=seq_len, device=self.device)
         self.to(self.device)
 
-    def forward(self, x, patch_assign=None):
+    def forward(self, x, patch_assign=None, patch_sign=None):
         x = x.to(self.device)
         for item in self.dataMerge:
-            x = item(x, patch_assign)
+            x = item(x, patch_assign, patch_sign)
         B, T, N = x.shape
+        if isinstance(self.patch_embed_pos, FullWindowPhaseWiseEmbedding):
+            channel_inputs = x.permute(0, 2, 1).reshape(B * N, T, 1)
+            embedded = self.patch_embed_pos(channel_inputs)
+            self.conv_responses = [response.unflatten(0, (B, N))
+                                   for response in self.patch_embed_pos.responses]
+            return embedded.reshape(B, N, -1)
+        self.conv_responses = None
         output = []
         for i in range(N):
             output.append(self.patch_embed_pos(x[:, :, i].unsqueeze(-1)))
@@ -51,11 +60,11 @@ class DataMerge(nn.Module):
 
         self.to(device)
 
-    def forward(self, x, patch_assign=None):
+    def forward(self, x, patch_assign=None, patch_sign=None):
         x = x.to(self.device)
         B, T, N = x.shape
         if patch_assign is not None and bool((patch_assign >= 0).all()):
-            patch_tokens = self._build_patch_tokens(x, patch_assign)  # (M, B, T)
+            patch_tokens = self._build_patch_tokens(x, patch_assign, patch_sign)  # (M, B, T)
             M = patch_tokens.shape[0]
             use_patch = True
         else:
@@ -94,41 +103,57 @@ class DataMerge(nn.Module):
         output = output.permute(0, 2, 1)
         return output
 
-    def _build_patch_tokens(self, x, patch_assign):
+    def _build_patch_tokens(self, x, patch_assign, patch_sign=None):
         # x: (B, T, N); patch_assign: (N,) long; 每个 patch 的成员通道在通道维 mean-pool 成 1 个 token -> (M, B, T)
         B, T, N = x.shape
         M = int(patch_assign.max().item()) + 1
         tokens = []
         for j in range(M):
             mask = (patch_assign == j)
-            tokens.append(x[:, :, mask].mean(dim=2))  # (B, T)
+            group = x[:, :, mask]
+            if patch_sign is not None:
+                group = group * patch_sign[mask].view(1, 1, -1)
+            tokens.append(group.mean(dim=2))  # (B, T)
         return torch.stack(tokens, dim=0)  # (M, B, T)
 
 
-class convolutionalEmbedding(nn.Module):
+class FullWindowPhaseWiseEmbedding(nn.Module):
     def __init__(self, embed_dim, seq_len, device):
-        super(convolutionalEmbedding, self).__init__()
+        super().__init__()
         self.embed_dim = embed_dim
         self.device = device
         self.seq_len = seq_len
 
         self.dropout = nn.Dropout(p=0.3)
-        self.proj = nn.Conv1d(1, self.embed_dim, kernel_size=seq_len, stride=seq_len)
+        dilations = (1, 2, 3, 4)
+        kernels_per_scale = 4
+        self.right_padding = tuple(-seq_len % dilation for dilation in dilations)
+        self.phase_pairs = tuple(tuple(combinations(range(dilation), 2)) for dilation in dilations)
+        self.convs = nn.ModuleList([
+            nn.Conv1d(1, kernels_per_scale, kernel_size=(seq_len + padding) // dilation, dilation=dilation)
+            for dilation, padding in zip(dilations, self.right_padding)
+        ])
+        num_features = kernels_per_scale * (sum(dilations) + sum(map(len, self.phase_pairs)))
+        self.proj = nn.Linear(num_features, embed_dim)
         self.pos_embedding = nn.Parameter(torch.zeros(1, 1, self.embed_dim))
         self.to(device)
 
     def forward(self, x):
-        B, T, C = x.shape
-        x = x.permute(0, 2, 1)
-        x = self.proj(x)
+        x = x.transpose(1, 2)
+        # Right padding keeps every observation when the window length is not divisible by the dilation.
+        self.responses = [conv(nn.functional.pad(x, (0, padding)) if padding else x)
+                          for conv, padding in zip(self.convs, self.right_padding)]
+        features = [response.flatten(1) for response in self.responses]
+        for response, pairs in zip(self.responses, self.phase_pairs):
+            features.extend(response[..., left] * response[..., right] for left, right in pairs)
+        x = self.proj(torch.cat(features, dim=1)).unsqueeze(1)
         x = self.dropout(x)
-        x = x.permute(0, 2, 1)
         x = x + self.pos_embedding
         return x  # (B, 1, embed_dim)
 
 
 class LinearEmbedding(nn.Module):
-    """Replace FFC (Conv1d) with simple Linear projection — for w/o FFC ablation."""
+    """Linear projection used when FPE is disabled."""
     def __init__(self, embed_dim, seq_len, device):
         super(LinearEmbedding, self).__init__()
         self.embed_dim = embed_dim

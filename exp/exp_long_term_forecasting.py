@@ -350,9 +350,9 @@ class Exp_Long_Term_Forecast(Exp_Basic):
                 outputs = self._unpack(outputs)
 
                 if self.args.model == "CMIE":
-                    # DataParallel wrapper does not directly expose conv_embeds.
+                    # DataParallel wrapper does not directly expose conv_responses.
                     model_for_attr = self._actual_model()
-                    loss = criterion(outputs, batch_y, conv_embeds=model_for_attr.conv_embeds)
+                    loss = criterion(outputs, batch_y, conv_responses=model_for_attr.conv_responses)
                 else:
                     loss = criterion(
                         outputs[:, -self.args.pred_len:, :],

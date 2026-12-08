@@ -109,7 +109,11 @@ class Exp_Short_Term_Forecast(Exp_Basic):
                 batch_y = batch_y[:, -self.args.pred_len:].to(self.device)
                 batch_y_mark = batch_y_mark[:, -self.args.pred_len:].to(self.device)
                 
-                loss_value = criterion(outputs_dict, batch_y, batch_x, self.args.frequency_map, batch_y_mark)
+                if self.args.model == 'CMIE':
+                    model = self.model.module if isinstance(self.model, nn.DataParallel) else self.model
+                    loss_value = criterion(outputs_dict, batch_y, conv_responses=model.conv_responses)
+                else:
+                    loss_value = criterion(outputs_dict, batch_y, batch_x, self.args.frequency_map, batch_y_mark)
 
                 loss = loss_value  # + loss_sharpness * 1e-5
                 train_loss.append(loss.item())

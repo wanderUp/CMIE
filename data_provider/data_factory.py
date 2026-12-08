@@ -22,7 +22,7 @@ data_dict = {
 }
 
 
-def data_provider(args, flag, vali=False):
+def data_provider(args, flag, vali=False, source_scaler=None):
     Data = data_dict[args.data]
     timeenc = 0 if args.embed != 'timeF' else 1
 
@@ -71,6 +71,7 @@ def data_provider(args, flag, vali=False):
     else:
         if args.data == 'm4':
             drop_last = False
+        scaler_args = {'source_scaler': source_scaler} if source_scaler is not None else {}
         data_set = Data(
             root_path=args.root_path,
             data_path=args.data_path,
@@ -81,7 +82,8 @@ def data_provider(args, flag, vali=False):
             timeenc=timeenc,
             freq=freq,
             seasonal_patterns=args.seasonal_patterns,
-            percent=args.percent
+            percent=args.percent,
+            **scaler_args
         )
         print(flag, len(data_set))
         data_loader = DataLoader(

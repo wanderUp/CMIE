@@ -46,7 +46,16 @@ class Exp_Basic(object):
         if hasattr(model, 'set_channel_groups') and getattr(self.args, 'merge_threshold', 0.0) > 0 \
                 and getattr(train_data, 'data_x', None) is not None:
             from utils.tools import channel_groups_from_dataset
-            model.set_channel_groups(channel_groups_from_dataset(train_data, self.args.merge_threshold))
+            import numpy as np
+            assign = channel_groups_from_dataset(train_data, self.args.merge_threshold)
+            values = np.asarray(train_data.data_x, dtype=np.float64)
+            centered = values - values.mean(axis=0, keepdims=True)
+            signs = np.ones(values.shape[1], dtype=np.float32)
+            for group in np.unique(assign[assign >= 0]):
+                indices = np.flatnonzero(assign == group)
+                reference = centered[:, indices[0]]
+                signs[indices] = np.where(reference @ centered[:, indices] < 0, -1.0, 1.0)
+            model.set_channel_groups(assign, signs)
 
     def vali(self):
         pass

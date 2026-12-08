@@ -15,7 +15,7 @@ common_args="\
     --gpt_layers 6 \
     --merge_threshold 0.5 \
     --merge_layers 1 \
-    --use_ffc 1 \
+    --use_fpe 1 \
     --use_channel_aware_prompt 1 \
     --use_llm 1 \
     --llm_backbone gpt2 \

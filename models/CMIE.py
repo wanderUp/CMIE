@@ -35,6 +35,7 @@ class Model(nn.Module):
         self.N = configs.N
         self.register_buffer('channel_stats', torch.zeros(self.N, 7))  # 逐通道 [mean,std,min,max,skew,lag1_autocorr,slope]，训练集固定值
         self.register_buffer('patch_assign', torch.full((self.N,), -1, dtype=torch.long))  # 逐通道 patch 归属，-1=未启用
+        self.register_buffer('patch_sign', torch.ones(self.N))
         self.pred_len = configs.pred_len
         self.num_layers = configs.d_layers
         self.top_k = configs.top_k
@@ -47,7 +48,8 @@ class Model(nn.Module):
         # CMIE_layer: ChannelMerge + Embedding (DataMerge controlled by merge_layers)
         self.layers = CMIE_layer(device=device, embed_dim=configs.d_model, num_layers=self.num_layers,
                                  num_heads=configs.n_heads, seq_len=configs.seq_len,
-                                 merge_layers=configs.merge_layers, use_ffc=getattr(configs, 'use_ffc', True))
+                                 merge_layers=configs.merge_layers,
+                                 use_fpe=getattr(configs, 'use_fpe', getattr(configs, 'use_ffc', True)))
 
         if self.use_llm:
             if self.llm_backbone == 'gpt2':
@@ -90,7 +92,7 @@ class Model(nn.Module):
 
         # --- Channel-aware prompt: fixed per-channel text embedding + linear fusion ---
         self._prompt_embeds_cache = None  # lazy cache (N, model_dim); invalidated when stats change
-        self.prompt_proj = nn.Linear(2 * self.model_dim, self.model_dim)
+        self.prompt_proj = nn.Linear(self.model_dim, self.model_dim)
         self.prompt_norm = nn.LayerNorm(self.model_dim)
 
         self.prediction = prediction(configs.pred_len, configs.N)
@@ -106,12 +108,16 @@ class Model(nn.Module):
         self.channel_stats.copy_(stats.float().to(self.channel_stats.device))
         self._prompt_embeds_cache = None  # statistics changed -> rebuild prompt text
 
-    def set_channel_groups(self, assign):
+    def set_channel_groups(self, assign, signs=None):
         """Set fixed channel-to-patch assignment for ChannelMerge (from similarity clustering).
         assign: numpy array or tensor of shape (N,), values in [0, M)."""
         if isinstance(assign, np.ndarray):
             assign = torch.from_numpy(assign)
         self.patch_assign.copy_(assign.long().to(self.patch_assign.device))
+        if signs is not None:
+            self.patch_sign.copy_(torch.as_tensor(signs, device=self.patch_sign.device, dtype=self.patch_sign.dtype))
+        else:
+            self.patch_sign.fill_(1)
         self._prompt_embeds_cache = None  # keep cache coherent across re-grouping
 
     def _build_channel_prompts(self):
@@ -162,10 +168,9 @@ class Model(nn.Module):
         return self._prompt_embeds_cache
 
     def _fuse_channel_prompt(self, x):
-        """Linear fusion: each channel token is concatenated with its own prompt-text embedding and projected back."""
+        """Project each channel's prompt embedding and add it to the channel representation."""
         t = self._get_channel_text_embeds().to(dtype=x.dtype, device=x.device).unsqueeze(0)  # (1,N,d)
-        x = self.prompt_proj(torch.cat([x, t.expand_as(x)], dim=-1))
-        return self.prompt_norm(x)
+        return self.prompt_norm(x + self.prompt_proj(t))
 
     def forecast(self, x):
         B, T, N = x.shape
@@ -176,8 +181,8 @@ class Model(nn.Module):
         x = x_norm.transform(x)
 
         # ChannelMerge + Embedding (DataMerge controlled by merge_layers=0 for w/o CM)
-        x = self.layers(x, self.patch_assign)  # (B, N, d_model)
-        self.conv_embeds = x
+        x = self.layers(x, self.patch_assign, self.patch_sign)  # (B, N, d_model)
+        self.conv_responses = self.layers.conv_responses
 
         if self.use_llm:
             # Align channel representations, then fuse each channel with its own prompt text.
@@ -185,12 +190,13 @@ class Model(nn.Module):
             x = self.dropout(x)
             x = self._fuse_channel_prompt(x)  # (B, N, model_dim)
 
-            # Backbone forward: the input sequence length equals the number of channels
+            # Each channel is a separate length-one sequence for the backbone.
+            channel_tokens = x.reshape(B * N, 1, self.model_dim)
             if self.llm_backbone == 'gpt2':
-                dec_out, _ = self.llm_model(inputs_embeds=x)
+                dec_out, _ = self.llm_model(inputs_embeds=channel_tokens)
             else:  # transformer encoder
-                dec_out, _ = self.transformer_encoder(x)
-            # dec_out is already (B, N, model_dim)
+                dec_out, _ = self.transformer_encoder(channel_tokens)
+            dec_out = dec_out.reshape(B, N, self.model_dim)
         else:
             # w/o LLM: direct prediction from channel representations
             x = self.AlignDim(x)
@@ -237,12 +243,10 @@ class prediction(nn.Module):
         self.pre = nn.LazyLinear(pre_len)
         self.relu = nn.ReLU()
         self.larger = nn.LazyLinear(2 * pre_len)
-        self.var = nn.LazyLinear(N)
 
     def forward(self, x):
         x = self.larger(x)
         x = self.relu(x)
         x = self.pre(x)
         x = x.permute(0, 2, 1)
-        x = self.var(x)
         return x

@@ -15,7 +15,7 @@ from exp.exp_zero_shot_forecasting import Exp_Zero_Shot_Forecast
 from utils.print_args import print_args
 
 if __name__ == '__main__':
-    fix_seed = 2021
+    fix_seed = 2026
     random.seed(fix_seed)
     torch.manual_seed(fix_seed)
     np.random.seed(fix_seed)
@@ -87,7 +87,7 @@ if __name__ == '__main__':
     parser.add_argument('--lradj', type=str, default='type1', help='adjust learning rate')
     parser.add_argument('--use_amp', action='store_true', help='use automatic mixed precision training', default=False)
     parser.add_argument('--output_loss', type=str, default='l1', help='loss function')
-    parser.add_argument('--lambda_sim', type=float, default=0.1, help='weight for embedding similarity regularization L_sim (default 0.1; set 0 to disable)')
+    parser.add_argument('--lambda_sim', type=float, default=0.01, help='weight for convolution response similarity regularization (set 0 to disable)')
 
     # GPU
     parser.add_argument('--use_gpu', type=int, default=1, help='use gpu (0 or 1)')
@@ -96,7 +96,8 @@ if __name__ == '__main__':
     parser.add_argument('--devices', type=str, default='0,1,2,3', help='device ids of multile gpus')
 
     # ablation flags
-    parser.add_argument('--use_ffc', type=int, default=1, help='use full-field convolution (1) or linear embedding (0)')
+    parser.add_argument('--use_fpe', '--use_ffc', type=int, default=1,
+                        help='use full-window phase-wise embedding (1) or linear embedding (0)')
     parser.add_argument('--use_channel_aware_prompt', type=int, default=1,
                         help='use channel-aware prompts (1) or generic prompt (0)')
     parser.add_argument('--use_llm', type=int, default=1, help='use LLM backbone (1) or bypass (0)')
@@ -179,7 +180,7 @@ if __name__ == '__main__':
 
             # Append ablation suffix
             ablation_suffix = ""
-            if not args.use_ffc:                ablation_suffix += "_noFFC"
+            if not args.use_fpe:                ablation_suffix += "_noFFC"  # Legacy checkpoint suffix
             if not args.use_channel_aware_prompt: ablation_suffix += "_noCAP"
             if not args.use_llm:                ablation_suffix += "_noLLM"
             if args.llm_backbone != 'gpt2':      ablation_suffix += "_transformer"
@@ -212,7 +213,7 @@ if __name__ == '__main__':
             ii)
 
         ablation_suffix = ""
-        if not args.use_ffc:                ablation_suffix += "_noFFC"
+        if not args.use_fpe:                ablation_suffix += "_noFFC"  # Legacy checkpoint suffix
         if not args.use_channel_aware_prompt: ablation_suffix += "_noCAP"
         if not args.use_llm:                ablation_suffix += "_noLLM"
         if args.llm_backbone != 'gpt2':      ablation_suffix += "_transformer"

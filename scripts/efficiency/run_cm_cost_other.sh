@@ -20,10 +20,10 @@ common_args="\
     --n_heads 4 \
     --d_layers 1 \
     --gpt_layers 6 \
-    --use_ffc 1 \
+    --use_fpe 1 \
     --use_channel_aware_prompt 1 \
     --use_llm 1 \
-    --lambda_sim 0.1 \
+    --lambda_sim 0.01 \
     --r 4 \
     --lora_alpha 32 \
     --lora_dropout 0.1 \

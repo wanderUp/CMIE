@@ -101,7 +101,7 @@ class Exp_Few_Shot_Forecast(Exp_Basic):
 
                 outputs = self.model(batch_x)
 
-                loss = criterion(outputs, batch_y, conv_embeds=self.model.conv_embeds)
+                loss = criterion(outputs, batch_y, conv_responses=self.model.conv_responses)
 
                 train_loss.append(loss.item())
 
