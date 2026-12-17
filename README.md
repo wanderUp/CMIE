@@ -4,15 +4,14 @@
 
 CMIE is a framework for multivariate time series forecasting. Its ChannelMerge module combines information across channels before each channel is embedded and forecast independently. Full-window Phase-wise Embedding (FPE) extracts temporal features at multiple sampling intervals. A shared GPT-2 backbone is adapted with LoRA.
 
-This repository contains the implementation and scripts for long-term, short-term, few-shot, and zero-shot forecasting experiments reported in the accompanying study.
+This repository contains the implementation and scripts for the long-term, few-shot, and zero-shot forecasting experiments reported in the accompanying study.
 
 ## Datasets
 
-The experiments use four ETT datasets (ETTh1, ETTh2, ETTm1, and ETTm2), Weather, Electricity, Traffic, and M4 for short-term forecasting.
+The experiments use four ETT datasets (ETTh1, ETTh2, ETTm1, and ETTm2), along with Weather, Electricity, and Traffic.
 
 - ETT datasets: https://github.com/zhouhaoyi/ETDataset
 - Weather, Electricity, and Traffic: dataset links in https://github.com/thuml/Time-Series-Library
-- M4: follow the download instructions referenced by the short-term forecasting scripts.
 
 Place the files under `datasets/` using the paths expected by the scripts, or update `--root_path` and `--data_path`. For example, the ETTh1 script expects `datasets/ETT-small/ETTh1.csv`.
 
@@ -34,7 +33,7 @@ Run scripts from the repository root. Adjust the `gpu` setting in a script to ma
 bash scripts/long_term_forecasting/ETTh1.sh
 ```
 
-Scripts for long-term, short-term, few-shot, and zero-shot forecasting are in the corresponding subdirectories under `scripts/`. Checkpoints are saved under `checkpoints/` by default. Dataset-specific training settings are recorded in the paper.
+Scripts for long-term, few-shot, and zero-shot forecasting are in the corresponding subdirectories under `scripts/`. Checkpoints are saved under `checkpoints/` by default. Dataset-specific training settings are recorded in the paper.
 
 ## Method summary
 
@@ -46,6 +45,6 @@ If you use this implementation, please cite the accompanying CMIE article. Pleas
 
 ## License and contributions
 
-The original CMIE code is available under the MIT License. The third-party code in `data_provider/m4.py`, `utils/losses.py`, and `utils/m4_summary.py` remains subject to the [CC BY-NC 4.0 license](https://creativecommons.org/licenses/by-nc/4.0/) and the notices in the respective file headers.
+The original CMIE code is available under the MIT License. The third-party files listed in [LICENSE](https://github.com/wanderUp/CMIE/blob/main/LICENSE) remain subject to the [CC BY-NC 4.0 license](https://creativecommons.org/licenses/by-nc/4.0/) and their original file notices.
 
 Use [GitHub Issues](https://github.com/wanderUp/CMIE/issues) to report bugs or ask questions.
