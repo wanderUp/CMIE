@@ -17,13 +17,13 @@ Place the files under `datasets/` using the paths expected by the scripts, or up
 
 ## Environment and requirements
 
-The experiments reported in the paper used Ubuntu 20.04.4 LTS, PyTorch 2.4.1, and an NVIDIA GeForce RTX 4090 GPU. The code also requires Transformers, PEFT, NumPy, pandas, SciPy, scikit-learn 1.2 or later, matplotlib, einops, tqdm, and patool. Install a PyTorch build compatible with the local CUDA setup, then install the remaining packages:
+The experiments reported in the paper used Ubuntu 20.04.4 LTS, PyTorch 2.4.1, and an NVIDIA GeForce RTX 4090 GPU. Python 3.10 is recommended. Install the dependencies from [requirements.txt](requirements.txt) by running the following command from the repository root.
 
 ```bash
-pip install transformers peft numpy pandas scipy "scikit-learn>=1.2" matplotlib einops tqdm patool
+python -m pip install -r requirements.txt
 ```
 
-GPT-2 weights and tokenizer files are loaded through Hugging Face. They must be available in the local cache or downloadable when the model is first run.
+For a specific CUDA build, install PyTorch 2.4.1 first using the [official PyTorch instructions](https://pytorch.org/get-started/previous-versions/#v241), then run the command above. GPT-2 weights and tokenizer files must be available in the local Hugging Face cache or downloadable on the first run.
 
 ## Running the code
 

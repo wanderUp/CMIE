@@ -1,0 +1,19 @@
+torch==2.4.1
+
+# The custom GPT-2 forward path uses the GPT-2 block interface in this release.
+transformers==4.44.2
+peft==0.12.0
+
+numpy>=1.24,<2
+pandas>=1.5,<3
+scipy
+scikit-learn>=1.2
+einops
+tqdm
+matplotlib
+seaborn
+patool
+setuptools
+
+# FLOP profiling in the efficiency benchmark.
+thop
