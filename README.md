@@ -33,7 +33,7 @@ Run scripts from the repository root. Adjust the `gpu` setting in a script to ma
 bash scripts/long_term_forecasting/ETTh1.sh
 ```
 
-Scripts for long-term, few-shot, and zero-shot forecasting are in the corresponding subdirectories under `scripts/`. Checkpoints are saved under `checkpoints/` by default. Dataset-specific training settings are recorded in the paper.
+Scripts for long-term, few-shot, and zero-shot forecasting are in the corresponding subdirectories under `scripts/`.
 
 ## Method summary
 
