@@ -41,7 +41,7 @@ The workflow loads a dataset, applies the configured chronological split and pre
 
 ## Citation
 
-If you use this implementation, please cite the accompanying CMIE article. Please also cite the original dataset sources listed above when using those datasets. The source code is available at https://github.com/wanderUp/CMIE.git.
+If you use this implementation, please cite the accompanying CMIE article. Please also cite the original dataset sources listed above when using those datasets.
 
 ## License and contributions
 
